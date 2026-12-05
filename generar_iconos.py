@@ -1,4 +1,5 @@
-"""Genera los iconos de la app (iniciales KI de KERUNTA INSTALACIONES). Uso: python3 generar_iconos.py"""
+"""© 2026 Mario. Todos los derechos reservados.
+Genera los iconos de la app (iniciales KI de KERUNTA INSTALACIONES). Uso: python3 generar_iconos.py"""
 from PIL import Image, ImageDraw, ImageFont
 
 FONDO, TEXTO, ACENTO = (22, 50, 79), (255, 255, 255), (46, 168, 102)
