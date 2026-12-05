@@ -31,17 +31,8 @@
   /* la página de Google ocupa toda la pantalla, respetando la muesca y la barra de gestos */
   iframe { position:fixed; top:env(safe-area-inset-top); left:0; width:100%; border:0; background:transparent;
            height:calc(100% - env(safe-area-inset-top)); }
-  #instalar { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:2;
-              max-width:480px; margin:0 auto; background:var(--carta); border:1px solid var(--linea); border-radius:16px;
-              padding:14px 16px; box-shadow:0 6px 24px rgba(0,0,0,.18); display:none; }
-  #instalar b { display:block; margin-bottom:4px; }
-  #instalar p { margin:0 0 10px; font-size:.95rem; }
-  #instalar .botones { display:flex; gap:8px; }
-  #instalar button { font:inherit; flex:1; padding:10px; border-radius:10px; cursor:pointer; touch-action:manipulation; }
-  #botonInstalar { background:var(--verde); color:#fff; border:0; font-weight:700; }
-  #cerrar { background:transparent; color:var(--texto); border:1px solid var(--linea); }
 
-  /* ─── guía visual para iPhone/iPad (allí la única forma de instalar es «Añadir a pantalla de inicio») ─── */
+  /* ─── guía para instalarla (iPhone: «Añadir a pantalla de inicio»; Android: «Instalar» o, si no sale, lo mismo a mano) ─── */
   #guia { position:fixed; left:10px; right:10px; z-index:3; max-width:460px; margin:0 auto; display:none;
           bottom:calc(64px + env(safe-area-inset-bottom)); max-height:calc(100% - 90px); overflow:auto;
           background:var(--carta); border:1px solid var(--linea); border-radius:20px; padding:16px 16px 12px;
@@ -62,7 +53,8 @@
   #guia .botones { display:flex; gap:8px; margin-top:10px; }
   #guia button { font:inherit; flex:1; padding:10px; border-radius:10px; cursor:pointer; touch-action:manipulation;
                  background:transparent; color:var(--texto); border:1px solid var(--linea); }
-  #guia button.verde { background:var(--verde); color:#fff; border:0; font-weight:700; }
+  #guia button.verde { background:var(--verde); color:#fff; border:0; font-weight:700; flex:1.6; }
+  #guia button { white-space:nowrap; }
   /* flecha que señala el botón de Safari */
   #flecha { position:fixed; z-index:3; display:none; width:44px; height:44px; color:#0a84ff;
             filter:drop-shadow(0 2px 4px rgba(0,0,0,.35)); animation:bote 1s ease-in-out infinite; }
@@ -82,14 +74,6 @@
   <img src="icono-192.png" alt="">
   <p id="aviso">Cargando…</p>
   <p id="plan" hidden><a id="directo" href="#">¿No carga? Ábrelo aquí</a></p>
-</div>
-<div id="instalar" role="dialog" aria-label="Instalar la app">
-  <b>Instala la app de fichar</b>
-  <p id="pasos"></p>
-  <div class="botones">
-    <button id="botonInstalar" hidden>Instalar</button>
-    <button id="cerrar">Ahora no</button>
-  </div>
 </div>
 <div id="guia" role="dialog" aria-labelledby="guiaTitulo">
   <h2 id="guiaTitulo">Pon la app en tu iPhone</h2>
@@ -127,103 +111,129 @@
   }
 
   // ─── ayuda para instalarla (solo en el navegador; dentro de la app instalada no sale) ───
+  // Una tarjeta con pasos dibujados y una flecha que señala el botón del navegador. Android con
+  // botón «Instalar» cuando el navegador lo ofrece; si no lo ofrece, los pasos de «Añadir a pantalla de inicio».
   const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  const caja = document.getElementById('instalar'), pasos = document.getElementById('pasos');
-  const botonInstalar = document.getElementById('botonInstalar');
-  let peticion = null;
-  const mostrar = texto => {
-    if (instalada || !valido(datos) || sessionStorage.getItem('sinAyuda')) return;
-    pasos.textContent = texto;
-    caja.style.display = 'block';
+  const ua = navigator.userAgent;
+  const ipad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const ios = /iPhone|iPod/.test(ua) || ipad;
+  const ajena = /FBAN|FBAV|FB_IAB|Instagram|Line\/|GSA\/|LinkedInApp|Snapchat|TikTok|musical_ly|; wv\)/.test(ua);
+  const guia = document.getElementById('guia'), fl = document.getElementById('flecha');
+  const reabrir = document.getElementById('reabrir'), botones = document.getElementById('guiaBotones');
+  const $t = document.getElementById('guiaTitulo'), $sub = document.getElementById('guiaSub'), $pasos = document.getElementById('guiaPasos');
+  const I = {
+    compartir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>',
+    anadir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+    movil: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>',
+    navegador: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>',
   };
-  document.getElementById('cerrar').onclick = () => { caja.style.display = 'none'; sessionStorage.setItem('sinAyuda', '1'); };
+  const p = (ic, titulo, detalle, boton) =>
+    '<li><div class="ic' + (boton ? ' boton' : '') + '">' + ic + '</div><div><b>' + titulo + '</b>' +
+    (detalle ? '<span>' + detalle + '</span>' : '') + '</div></li>';
+  const FINAL = 'Ya tienes el icono azul «KI» en la pantalla de inicio: entra siempre por ahí.';
+  let peticion = null, flecha = '';
 
-  if (ios) {
-    guiaIos();
-  } else {
-    // Chrome/Edge/Samsung en Android: botón directo; si el navegador no lo ofrece, los pasos a mano
-    window.addEventListener('beforeinstallprompt', e => {
-      e.preventDefault();
-      peticion = e;
-      botonInstalar.hidden = false;
-      mostrar('Tendrás el icono «Fichaje» en la pantalla de inicio, como cualquier otra app.');
-    });
-    setTimeout(() => { if (!peticion) mostrar('Abre el menú del navegador (⋮ o ≡) y pulsa «Instalar app» o «Añadir a pantalla de inicio».'); }, 2500);
-    botonInstalar.onclick = async () => {
-      if (!peticion) return;
-      peticion.prompt();
-      await peticion.userChoice;
-      peticion = null;
-      caja.style.display = 'none';
-    };
-    window.addEventListener('appinstalled', () => { caja.style.display = 'none'; });
+  function boton(texto, verde, accion) {
+    const b = document.createElement('button');
+    b.textContent = texto;
+    if (verde) b.className = 'verde';
+    b.onclick = accion;
+    return b;
+  }
+  function ver(si) {
+    guia.style.display = si ? 'block' : 'none';
+    fl.style.display = si && flecha ? 'block' : 'none';
+    reabrir.style.display = si ? 'none' : 'block';
+  }
+  function pintar(titulo, sub, pasos, dondeFlecha, extra) {
+    $t.textContent = titulo;
+    $sub.textContent = sub;
+    $pasos.innerHTML = pasos;
+    $pasos.style.display = pasos ? '' : 'none';
+    flecha = dondeFlecha || '';
+    guia.classList.toggle('arriba', flecha.startsWith('arriba'));
+    if (flecha) fl.setAttribute('class', flecha);
+    botones.replaceChildren(...(extra || []), boton('Ahora no', false, () => { ver(false); sessionStorage.setItem('sinAyuda', '1'); }));
+  }
+  function copiarEnlace(navegador) {
+    const b = boton('Copiar enlace', true, () => navigator.clipboard.writeText(location.href)
+      .then(() => { b.textContent = 'Copiado: pégalo en ' + navegador; }, () => {}));
+    return b;
   }
 
-  // ─── iPhone/iPad: pasos con dibujos y una flecha que señala el botón de su navegador ───
-  function guiaIos() {
-    if (instalada || !valido(datos)) return;
-    const ua = navigator.userAgent;
-    const ipad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    const ajena = /FBAN|FBAV|FB_IAB|Instagram|Line\/|GSA\/|LinkedInApp|Snapchat|TikTok|musical_ly/.test(ua);
+  function pasosIos() {
     const chrome = /CriOS|EdgiOS/.test(ua), firefox = /FxiOS/.test(ua);
     const safari26 = +((ua.match(/Version\/(\d+)/) || [])[1] || 0) >= 26;
-    const I = {
-      compartir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>',
-      anadir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
-      mas: '⋯',
-      safari: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>',
-    };
-    const p = (ic, titulo, detalle, boton) =>
-      '<li><div class="ic' + (boton ? ' boton' : '') + '">' + ic + '</div><div><b>' + titulo + '</b>' +
-      (detalle ? '<span>' + detalle + '</span>' : '') + '</div></li>';
-    const listo = p('Añadir', 'Toca «Añadir»', 'Arriba a la derecha. Ya tienes el icono azul «KI» en la pantalla de inicio: entra siempre por ahí.', true);
     const lista = p(I.anadir, 'Toca «Añadir a pantalla de inicio»', 'Si no lo ves, desliza la lista hacia arriba.');
-    let pasos, flecha = '', titulo = ipad ? 'Pon la app en tu iPad' : 'Pon la app en tu iPhone';
-    if (ajena) {
-      // el navegador interno de otras apps (Instagram, Facebook, Google…) no deja instalar
-      titulo = 'Primero, ábrelo en Safari';
-      pasos = p(I.mas, 'Toca el menú ⋯ de esta pantalla', 'Suele estar arriba o abajo a la derecha.') +
-              p(I.safari, 'Toca «Abrir en Safari»', 'O «Abrir en el navegador». Allí verás los pasos para instalarla.');
-      document.getElementById('guiaSub').textContent = 'Desde aquí no se puede instalar.';
-      const copiar = document.createElement('button');
-      copiar.className = 'verde';
-      copiar.textContent = 'Copiar enlace';
-      copiar.onclick = () => navigator.clipboard.writeText(location.href).then(() => {
-        copiar.textContent = 'Copiado: pégalo en Safari';
-      }, () => {});
-      document.getElementById('guiaBotones').prepend(copiar);
-    } else if (chrome) {
-      pasos = p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha, en la barra de la dirección.') + lista + listo;
-      flecha = 'arriba-derecha';
-    } else if (firefox) {
-      pasos = p('≡', 'Toca el menú ≡', 'Abajo a la derecha.') + p(I.compartir, 'Toca «Compartir»') + lista + listo;
-      flecha = 'abajo-derecha';
-    } else if (ipad) {
-      pasos = p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha de Safari.') + lista + listo;
-      flecha = 'arriba-derecha';
-    } else if (safari26) {
-      pasos = p(I.mas, 'Toca el botón ⋯', 'Abajo a la derecha de Safari.') + p(I.compartir, 'Toca «Compartir»') + lista +
-              p('Añadir', 'Deja activado «Abrir como app web» y toca «Añadir»', 'Ya tienes el icono azul «KI» en la pantalla de inicio: entra siempre por ahí.', true);
-      flecha = 'abajo-derecha';
-    } else {
-      pasos = p(I.compartir, 'Toca el botón Compartir', 'Abajo, en el centro de la barra de Safari.') + lista + listo;
-      flecha = 'abajo-centro';
-    }
-    document.getElementById('guiaTitulo').textContent = titulo;
-    document.getElementById('guiaPasos').innerHTML = pasos;
-    const guia = document.getElementById('guia'), fl = document.getElementById('flecha'), reabrir = document.getElementById('reabrir');
-    if (flecha.startsWith('arriba')) guia.classList.add('arriba');
-    if (flecha) fl.setAttribute('class', flecha);
-    const ver = si => {
-      guia.style.display = si ? 'block' : 'none';
-      fl.style.display = si && flecha ? 'block' : 'none';
-      reabrir.style.display = si ? 'none' : 'block';
-    };
-    document.getElementById('guiaCerrar').onclick = () => { ver(false); sessionStorage.setItem('sinAyuda', '1'); };
+    const listo = p('Añadir', 'Toca «Añadir»', 'Arriba a la derecha. ' + FINAL, true);
+    const titulo = ipad ? 'Pon la app en tu iPad' : 'Pon la app en tu iPhone', sub = 'Así tendrás el icono «Fichaje» como cualquier otra app. Solo se hace una vez.';
+    if (ajena) return pintar('Primero, ábrelo en Safari', 'Desde aquí no se puede instalar.',
+      p('⋯', 'Toca el menú ⋯ de esta pantalla', 'Suele estar arriba o abajo a la derecha.') +
+      p(I.navegador, 'Toca «Abrir en Safari»', 'O «Abrir en el navegador». Allí verás los pasos para instalarla.'), '', [copiarEnlace('Safari')]);
+    if (chrome) return pintar(titulo, sub, p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha, en la barra de la dirección.') + lista + listo, 'arriba-derecha');
+    if (firefox) return pintar(titulo, sub, p('≡', 'Toca el menú ≡', 'Abajo a la derecha.') + p(I.compartir, 'Toca «Compartir»') + lista + listo, 'abajo-derecha');
+    if (ipad) return pintar(titulo, sub, p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha de Safari.') + lista + listo, 'arriba-derecha');
+    if (safari26) return pintar(titulo, sub, p('⋯', 'Toca el botón ⋯', 'Abajo a la derecha de Safari.') + p(I.compartir, 'Toca «Compartir»') + lista +
+      p('Añadir', 'Deja activado «Abrir como app web» y toca «Añadir»', FINAL, true), 'abajo-derecha');
+    pintar(titulo, sub, p(I.compartir, 'Toca el botón Compartir', 'Abajo, en el centro de la barra de Safari.') + lista + listo, 'abajo-centro');
+  }
+
+  // Android sin botón «Instalar» (o si no ha funcionado): «Añadir a pantalla de inicio» desde el menú de cada navegador
+  function pasosAndroidAMano() {
+    const titulo = 'Pon la app en tu móvil', sub = 'Así tendrás el icono «Fichaje» como cualquier otra app. Solo se hace una vez.';
+    const mas = p(I.anadir, '…o busca «Añadir a pantalla de inicio»', 'Si no lo ves, desliza el menú hacia abajo.');
+    if (ajena) return pintar('Primero, ábrelo en Chrome', 'Desde aquí no se puede instalar.',
+      p('⋮', 'Toca el menú ⋮ de esta pantalla', 'Arriba a la derecha.') +
+      p(I.navegador, 'Toca «Abrir en Chrome»', 'O «Abrir en el navegador». Allí verás los pasos para instalarla.'), 'arriba-derecha', [copiarEnlace('Chrome')]);
+    if (/SamsungBrowser/.test(ua)) return pintar(titulo, sub,
+      p('≡', 'Toca el menú ≡', 'Abajo a la derecha.') + p(I.anadir, 'Toca «Añadir página a»', 'Si no lo ves, desliza el menú hacia arriba.') +
+      p(I.movil, 'Elige «Pantalla de inicio»') + p('Añadir', 'Toca «Añadir»', FINAL, true), 'abajo-derecha');
+    if (/MiuiBrowser|XiaoMi/.test(ua)) return pintar(titulo, sub,
+      p('≡', 'Toca el menú', 'Abajo a la derecha (≡ o ⋮).') + p(I.anadir, 'Toca «Añadir a» y elige «Pantalla de inicio»', 'O «Añadir a pantalla de inicio».') +
+      p('Añadir', 'Toca «Añadir»', 'Si no aparece el icono: Ajustes ▸ Aplicaciones ▸ Navegador ▸ Permisos ▸ activa «Accesos directos en pantalla de inicio». O ábrelo con Chrome.', true), 'abajo-derecha');
+    if (/HuaweiBrowser|HiBrowser/.test(ua)) return pintar(titulo, sub,
+      p('≡', 'Toca el menú ≡', 'Abajo a la derecha.') + p(I.anadir, 'Toca «Añadir a» y elige «Pantalla de inicio»', 'O «Añadir acceso directo».') +
+      p('Añadir', 'Toca «Añadir»', FINAL, true), 'abajo-derecha');
+    if (/Firefox/.test(ua)) return pintar(titulo, sub,
+      p('⋮', 'Toca el menú ⋮', 'Abajo o arriba a la derecha.') + p(I.anadir, 'Toca «Añadir a pantalla de inicio»', 'O «Instalar».') +
+      p('Añadir', 'Toca «Añadir»', FINAL, true), '');
+    if (/EdgA/.test(ua)) return pintar(titulo, sub,
+      p('⋯', 'Toca el menú ⋯', 'Abajo, en el centro.') + p(I.anadir, 'Toca «Añadir al teléfono»', 'O «Añadir a pantalla de inicio».') +
+      p('Añadir', 'Toca «Instalar» o «Añadir»', FINAL, true), 'abajo-centro');
+    // Chrome y el resto
+    pintar(titulo, sub,
+      p('⋮', 'Toca el menú ⋮', 'Arriba a la derecha (abajo, si tienes la barra de direcciones abajo).') +
+      p(I.anadir, 'Toca «Añadir a pantalla de inicio»', 'O «Instalar app». Si no lo ves, desliza el menú hacia abajo.') +
+      p('Añadir', 'Toca «Instalar» o «Añadir»', 'Si te pregunta, elige «Añadir automáticamente». ' + FINAL, true), 'arriba-derecha');
+  }
+
+  function pasosAndroidBoton() {
+    pintar('Instala la app de fichar', 'Tendrás el icono «Fichaje» en la pantalla de inicio, como cualquier otra app.', '', '', [
+      boton('Instalar', true, async () => {
+        if (!peticion) return pasosAndroidAMano();
+        peticion.prompt();
+        const r = await peticion.userChoice;
+        peticion = null;
+        if (r.outcome === 'accepted') ver(false); else pasosAndroidAMano();  // si se echa atrás: la otra forma
+      }),
+      boton('Otra forma', false, pasosAndroidAMano),
+    ]);
+  }
+
+  if (!instalada && valido(datos)) {
     reabrir.onclick = () => ver(true);
-    ver(!sessionStorage.getItem('sinAyuda'));
+    const empezar = () => ver(!sessionStorage.getItem('sinAyuda'));
+    if (ios) { pasosIos(); empezar(); }
+    else {
+      window.addEventListener('beforeinstallprompt', e => {
+        e.preventDefault();
+        peticion = e;
+        if (!ajena) { pasosAndroidBoton(); empezar(); }
+      });
+      window.addEventListener('appinstalled', () => { ver(false); reabrir.style.display = 'none'; });
+      // si en 2,5 s el navegador no ofrece «Instalar», se explica «Añadir a pantalla de inicio»
+      setTimeout(() => { if (!peticion) { pasosAndroidAMano(); empezar(); } }, 2500);
+    }
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
