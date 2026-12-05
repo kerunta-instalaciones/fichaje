@@ -1,6 +1,6 @@
 // Mínimo para que el móvil la trate como app. Sin conexión muestra la última copia de la cáscara;
 // el fichaje en sí siempre va por internet a Google (nunca se guarda un fichaje en el móvil).
-const CACHE = 'fichaje-v1';
+const CACHE = 'fichaje-v2';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icono-192.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

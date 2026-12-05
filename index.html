@@ -40,6 +40,41 @@
   #instalar button { font:inherit; flex:1; padding:10px; border-radius:10px; cursor:pointer; touch-action:manipulation; }
   #botonInstalar { background:var(--verde); color:#fff; border:0; font-weight:700; }
   #cerrar { background:transparent; color:var(--texto); border:1px solid var(--linea); }
+
+  /* ─── guía visual para iPhone/iPad (allí la única forma de instalar es «Añadir a pantalla de inicio») ─── */
+  #guia { position:fixed; left:10px; right:10px; z-index:3; max-width:460px; margin:0 auto; display:none;
+          bottom:calc(64px + env(safe-area-inset-bottom)); max-height:calc(100% - 90px); overflow:auto;
+          background:var(--carta); border:1px solid var(--linea); border-radius:20px; padding:16px 16px 12px;
+          box-shadow:0 10px 40px rgba(0,0,0,.28); }
+  #guia.arriba { bottom:auto; top:calc(64px + env(safe-area-inset-top)); }
+  #guia h2 { font-size:1.15rem; margin:0 0 2px; }
+  #guia .sub { color:var(--suave); font-size:.9rem; margin:0 0 12px; }
+  #guia ol { list-style:none; margin:0; padding:0; counter-reset:paso; }
+  #guia li { display:flex; align-items:center; gap:12px; padding:10px 0; border-top:1px solid var(--linea); counter-increment:paso; }
+  #guia li::before { content:counter(paso); flex:none; width:26px; height:26px; border-radius:50%; background:var(--azul);
+                     color:var(--carta); font-weight:700; font-size:.9rem; display:grid; place-items:center; }
+  #guia .ic { flex:none; width:46px; height:46px; border-radius:12px; background:var(--fondo); border:1px solid var(--linea);
+              display:grid; place-items:center; color:#0a84ff; font-size:1.25rem; font-weight:700; }
+  #guia .ic svg { width:26px; height:26px; }
+  #guia .ic.boton { width:auto; padding:0 10px; font-size:1rem; }
+  #guia li b { display:block; font-size:.98rem; line-height:1.3; }
+  #guia li span { display:block; color:var(--suave); font-size:.86rem; line-height:1.3; }
+  #guia .botones { display:flex; gap:8px; margin-top:10px; }
+  #guia button { font:inherit; flex:1; padding:10px; border-radius:10px; cursor:pointer; touch-action:manipulation;
+                 background:transparent; color:var(--texto); border:1px solid var(--linea); }
+  #guia button.verde { background:var(--verde); color:#fff; border:0; font-weight:700; }
+  /* flecha que señala el botón de Safari */
+  #flecha { position:fixed; z-index:3; display:none; width:44px; height:44px; color:#0a84ff;
+            filter:drop-shadow(0 2px 4px rgba(0,0,0,.35)); animation:bote 1s ease-in-out infinite; }
+  #flecha.abajo-centro { left:calc(50% - 22px); bottom:calc(10px + env(safe-area-inset-bottom)); }
+  #flecha.abajo-derecha { right:14px; bottom:calc(10px + env(safe-area-inset-bottom)); }
+  #flecha.arriba-derecha { right:14px; top:calc(10px + env(safe-area-inset-top)); transform:rotate(180deg); animation-name:bote-arriba; }
+  @keyframes bote { 50% { transform:translateY(8px); } }
+  @keyframes bote-arriba { 0%,100% { transform:rotate(180deg); } 50% { transform:rotate(180deg) translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { #flecha { animation:none; } }
+  #reabrir { position:fixed; z-index:2; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); display:none;
+             font:600 .9rem system-ui,-apple-system,sans-serif; padding:9px 14px; border-radius:999px; border:0;
+             background:var(--azul); color:var(--carta); box-shadow:0 4px 14px rgba(0,0,0,.25); cursor:pointer; }
 </style>
 </head>
 <body>
@@ -56,6 +91,14 @@
     <button id="cerrar">Ahora no</button>
   </div>
 </div>
+<div id="guia" role="dialog" aria-labelledby="guiaTitulo">
+  <h2 id="guiaTitulo">Pon la app en tu iPhone</h2>
+  <p class="sub" id="guiaSub">Así tendrás el icono «Fichaje» como cualquier otra app. Solo se hace una vez.</p>
+  <ol id="guiaPasos"></ol>
+  <div class="botones" id="guiaBotones"><button id="guiaCerrar">Ahora no</button></div>
+</div>
+<svg id="flecha" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 3h2v13.2l4.6-4.6 1.4 1.4-7 7-7-7 1.4-1.4 4.6 4.6z"/></svg>
+<button id="reabrir">📲 Instalar la app</button>
 <script>
   // Cada trabajador entra con su enlace personal: ?s=<implementación de Google>&t=<clave>.
   // Se guarda en el móvil para que la app abra siempre su página aunque se abra sin el enlace.
@@ -98,8 +141,7 @@
   document.getElementById('cerrar').onclick = () => { caja.style.display = 'none'; sessionStorage.setItem('sinAyuda', '1'); };
 
   if (ios) {
-    mostrar('Pulsa el botón Compartir (el cuadrado con la flecha ⬆️) y luego «Añadir a pantalla de inicio». ' +
-            'Si no lo ves, abre este enlace en Safari.');
+    guiaIos();
   } else {
     // Chrome/Edge/Samsung en Android: botón directo; si el navegador no lo ofrece, los pasos a mano
     window.addEventListener('beforeinstallprompt', e => {
@@ -117,6 +159,71 @@
       caja.style.display = 'none';
     };
     window.addEventListener('appinstalled', () => { caja.style.display = 'none'; });
+  }
+
+  // ─── iPhone/iPad: pasos con dibujos y una flecha que señala el botón de su navegador ───
+  function guiaIos() {
+    if (instalada || !valido(datos)) return;
+    const ua = navigator.userAgent;
+    const ipad = /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const ajena = /FBAN|FBAV|FB_IAB|Instagram|Line\/|GSA\/|LinkedInApp|Snapchat|TikTok|musical_ly/.test(ua);
+    const chrome = /CriOS|EdgiOS/.test(ua), firefox = /FxiOS/.test(ua);
+    const safari26 = +((ua.match(/Version\/(\d+)/) || [])[1] || 0) >= 26;
+    const I = {
+      compartir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M8 7l4-4 4 4"/><path d="M8 11H6a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-2"/></svg>',
+      anadir: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8v8M8 12h8"/></svg>',
+      mas: '⋯',
+      safari: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>',
+    };
+    const p = (ic, titulo, detalle, boton) =>
+      '<li><div class="ic' + (boton ? ' boton' : '') + '">' + ic + '</div><div><b>' + titulo + '</b>' +
+      (detalle ? '<span>' + detalle + '</span>' : '') + '</div></li>';
+    const listo = p('Añadir', 'Toca «Añadir»', 'Arriba a la derecha. Ya tienes el icono azul «KI» en la pantalla de inicio: entra siempre por ahí.', true);
+    const lista = p(I.anadir, 'Toca «Añadir a pantalla de inicio»', 'Si no lo ves, desliza la lista hacia arriba.');
+    let pasos, flecha = '', titulo = ipad ? 'Pon la app en tu iPad' : 'Pon la app en tu iPhone';
+    if (ajena) {
+      // el navegador interno de otras apps (Instagram, Facebook, Google…) no deja instalar
+      titulo = 'Primero, ábrelo en Safari';
+      pasos = p(I.mas, 'Toca el menú ⋯ de esta pantalla', 'Suele estar arriba o abajo a la derecha.') +
+              p(I.safari, 'Toca «Abrir en Safari»', 'O «Abrir en el navegador». Allí verás los pasos para instalarla.');
+      document.getElementById('guiaSub').textContent = 'Desde aquí no se puede instalar.';
+      const copiar = document.createElement('button');
+      copiar.className = 'verde';
+      copiar.textContent = 'Copiar enlace';
+      copiar.onclick = () => navigator.clipboard.writeText(location.href).then(() => {
+        copiar.textContent = 'Copiado: pégalo en Safari';
+      }, () => {});
+      document.getElementById('guiaBotones').prepend(copiar);
+    } else if (chrome) {
+      pasos = p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha, en la barra de la dirección.') + lista + listo;
+      flecha = 'arriba-derecha';
+    } else if (firefox) {
+      pasos = p('≡', 'Toca el menú ≡', 'Abajo a la derecha.') + p(I.compartir, 'Toca «Compartir»') + lista + listo;
+      flecha = 'abajo-derecha';
+    } else if (ipad) {
+      pasos = p(I.compartir, 'Toca el botón Compartir', 'Arriba a la derecha de Safari.') + lista + listo;
+      flecha = 'arriba-derecha';
+    } else if (safari26) {
+      pasos = p(I.mas, 'Toca el botón ⋯', 'Abajo a la derecha de Safari.') + p(I.compartir, 'Toca «Compartir»') + lista +
+              p('Añadir', 'Deja activado «Abrir como app web» y toca «Añadir»', 'Ya tienes el icono azul «KI» en la pantalla de inicio: entra siempre por ahí.', true);
+      flecha = 'abajo-derecha';
+    } else {
+      pasos = p(I.compartir, 'Toca el botón Compartir', 'Abajo, en el centro de la barra de Safari.') + lista + listo;
+      flecha = 'abajo-centro';
+    }
+    document.getElementById('guiaTitulo').textContent = titulo;
+    document.getElementById('guiaPasos').innerHTML = pasos;
+    const guia = document.getElementById('guia'), fl = document.getElementById('flecha'), reabrir = document.getElementById('reabrir');
+    if (flecha.startsWith('arriba')) guia.classList.add('arriba');
+    if (flecha) fl.setAttribute('class', flecha);
+    const ver = si => {
+      guia.style.display = si ? 'block' : 'none';
+      fl.style.display = si && flecha ? 'block' : 'none';
+      reabrir.style.display = si ? 'none' : 'block';
+    };
+    document.getElementById('guiaCerrar').onclick = () => { ver(false); sessionStorage.setItem('sinAyuda', '1'); };
+    reabrir.onclick = () => ver(true);
+    ver(!sessionStorage.getItem('sinAyuda'));
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
