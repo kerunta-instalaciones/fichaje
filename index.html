@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fichaje</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fichaje">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15171a" media="(prefers-color-scheme: dark)">
+<style>
+  :root { --fondo:#f6f7f9; --carta:#fff; --texto:#1c1f24; --suave:#5d6673; --linea:#e3e6ea; --azul:#16324f; --verde:#1f8a4c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fondo:#15171a; --carta:#1f2226; --texto:#eceff2; --suave:#9aa3ad; --linea:#32363c; --azul:#7fb2e5; --verde:#2ea866; }
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--fondo); color:var(--texto);
+               font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  #fondo { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+           gap:14px; padding:24px; text-align:center; color:var(--suave); }
+  #fondo img { width:72px; height:72px; border-radius:16px; }
+  #fondo p { margin:0; max-width:340px; }
+  #fondo a { color:var(--azul); }
+  /* la página de Google ocupa toda la pantalla, respetando la muesca y la barra de gestos */
+  iframe { position:fixed; top:env(safe-area-inset-top); left:0; width:100%; border:0; background:transparent;
+           height:calc(100% - env(safe-area-inset-top)); }
+  #instalar { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:2;
+              max-width:480px; margin:0 auto; background:var(--carta); border:1px solid var(--linea); border-radius:16px;
+              padding:14px 16px; box-shadow:0 6px 24px rgba(0,0,0,.18); display:none; }
+  #instalar b { display:block; margin-bottom:4px; }
+  #instalar p { margin:0 0 10px; font-size:.95rem; }
+  #instalar .botones { display:flex; gap:8px; }
+  #instalar button { font:inherit; flex:1; padding:10px; border-radius:10px; cursor:pointer; touch-action:manipulation; }
+  #botonInstalar { background:var(--verde); color:#fff; border:0; font-weight:700; }
+  #cerrar { background:transparent; color:var(--texto); border:1px solid var(--linea); }
+</style>
+</head>
+<body>
+<div id="fondo">
+  <img src="icono-192.png" alt="">
+  <p id="aviso">Cargando…</p>
+  <p id="plan" hidden><a id="directo" href="#">¿No carga? Ábrelo aquí</a></p>
+</div>
+<div id="instalar" role="dialog" aria-label="Instalar la app">
+  <b>Instala la app de fichar</b>
+  <p id="pasos"></p>
+  <div class="botones">
+    <button id="botonInstalar" hidden>Instalar</button>
+    <button id="cerrar">Ahora no</button>
+  </div>
+</div>
+<script>
+  // Cada trabajador entra con su enlace personal: ?s=<implementación de Google>&t=<clave>.
+  // Se guarda en el móvil para que la app abra siempre su página aunque se abra sin el enlace.
+  const RE_S = /^AKfyc[\w-]{20,200}$/, RE_T = /^t[0-9a-f]{32}$/, GUARDADO = 'fichaje';
+  const q = new URLSearchParams(location.search);
+  let datos = {s: q.get('s'), t: q.get('t')};
+  const valido = d => d && RE_S.test(d.s || '') && RE_T.test(d.t || '');
+  try {
+    if (valido(datos)) localStorage.setItem(GUARDADO, JSON.stringify(datos));
+    else datos = JSON.parse(localStorage.getItem(GUARDADO) || 'null');
+  } catch (e) { /* modo privado: funciona igual, solo que no se recuerda */ }
+
+  const aviso = document.getElementById('aviso');
+  if (valido(datos)) {
+    const f = document.createElement('iframe');
+    f.title = 'Fichaje';
+    f.allow = 'clipboard-write';
+    f.src = 'https://script.google.com/macros/s/' + datos.s + '/exec?t=' + datos.t;
+    document.body.appendChild(f);
+    // queda detrás de la página de Google: solo se ve si esta no llega a cargarse
+    document.getElementById('directo').href = f.src;
+    setTimeout(() => { document.getElementById('plan').hidden = false; }, 10000);
+  } else {
+    aviso.textContent = 'Abre el enlace personal que te ha enviado la empresa (por WhatsApp). ' +
+                        'Después, esta app recordará tu página.';
+  }
+
+  // ─── ayuda para instalarla (solo en el navegador; dentro de la app instalada no sale) ───
+  const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const caja = document.getElementById('instalar'), pasos = document.getElementById('pasos');
+  const botonInstalar = document.getElementById('botonInstalar');
+  let peticion = null;
+  const mostrar = texto => {
+    if (instalada || !valido(datos) || sessionStorage.getItem('sinAyuda')) return;
+    pasos.textContent = texto;
+    caja.style.display = 'block';
+  };
+  document.getElementById('cerrar').onclick = () => { caja.style.display = 'none'; sessionStorage.setItem('sinAyuda', '1'); };
+
+  if (ios) {
+    mostrar('Pulsa el botón Compartir (el cuadrado con la flecha ⬆️) y luego «Añadir a pantalla de inicio». ' +
+            'Si no lo ves, abre este enlace en Safari.');
+  } else {
+    // Chrome/Edge/Samsung en Android: botón directo; si el navegador no lo ofrece, los pasos a mano
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      peticion = e;
+      botonInstalar.hidden = false;
+      mostrar('Tendrás el icono «Fichaje» en la pantalla de inicio, como cualquier otra app.');
+    });
+    setTimeout(() => { if (!peticion) mostrar('Abre el menú del navegador (⋮ o ≡) y pulsa «Instalar app» o «Añadir a pantalla de inicio».'); }, 2500);
+    botonInstalar.onclick = async () => {
+      if (!peticion) return;
+      peticion.prompt();
+      await peticion.userChoice;
+      peticion = null;
+      caja.style.display = 'none';
+    };
+    window.addEventListener('appinstalled', () => { caja.style.display = 'none'; });
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>
