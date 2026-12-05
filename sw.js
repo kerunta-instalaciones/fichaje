@@ -1,7 +1,7 @@
 // © 2026 Mario. Todos los derechos reservados. Prohibida su copia, modificación, distribución o uso sin autorización escrita del autor. Uso autorizado: KERUNTA INSTALACIONES S.L.
 // Mínimo para que el móvil la trate como app. Sin conexión muestra la última copia de la cáscara;
 // el fichaje en sí siempre va por internet a Google (nunca se guarda un fichaje en el móvil).
-const CACHE = 'fichaje-v4';
+const CACHE = 'fichaje-v5';
 const ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './icono-192.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

@@ -100,7 +100,7 @@
   if (valido(datos)) {
     const f = document.createElement('iframe');
     f.title = 'Fichaje';
-    f.allow = 'clipboard-write';
+    f.allow = 'clipboard-write; geolocation *';
     f.src = 'https://script.google.com/macros/s/' + datos.s + '/exec?t=' + datos.t;
     document.body.appendChild(f);
     // queda detrás de la página de Google: solo se ve si esta no llega a cargarse
